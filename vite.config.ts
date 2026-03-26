@@ -7,13 +7,43 @@ import { defineConfig } from "vite";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
-    alias: {
-      "@": path.resolve(__dirname, "./src"),
-      "@core": path.resolve(__dirname, "./src/core"),
-      "@infra": path.resolve(__dirname, "./src/infrastructure"),
-      "@app": path.resolve(__dirname, "./src/application"),
-      "@ui": path.resolve(__dirname, "./src/presentation"),
-      "@routing": path.resolve(__dirname, "./src/routing"),
-    },
+    alias: [
+      {
+        find: "@/ui",
+        replacement: path.resolve(__dirname, "./src/presentation/components/ui"),
+      },
+      {
+        find: "@/components",
+        replacement: path.resolve(__dirname, "./src/presentation/components"),
+      },
+      {
+        find: "@core/lib/utils",
+        replacement: path.resolve(__dirname, "./src/core/lib/utils"),
+      },
+      {
+        find: "@core",
+        replacement: path.resolve(__dirname, "./src/core"),
+      },
+      {
+        find: "@infra",
+        replacement: path.resolve(__dirname, "./src/infrastructure"),
+      },
+      {
+        find: "@app",
+        replacement: path.resolve(__dirname, "./src/application"),
+      },
+      {
+        find: "@ui",
+        replacement: path.resolve(__dirname, "./src/presentation"),
+      },
+      {
+        find: "@routing",
+        replacement: path.resolve(__dirname, "./src/routing"),
+      },
+      {
+        find: "@",
+        replacement: path.resolve(__dirname, "./src"),
+      },
+    ],
   },
 });

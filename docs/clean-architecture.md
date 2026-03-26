@@ -7,9 +7,11 @@
 3. [Project Structure](#3-project-structure)
 4. [Data Flow Pattern](#4-data-flow-pattern)
 5. [Path Aliases Configuration](#5-path-aliases-configuration)
-6. [Multitenant Flow Example](#6-multitenant-flow-example)
-7. [Benefits and Justification](#7-benefits-and-justification)
-8. [Final Recommendations](#8-final-recommendations)
+6. [Shadcn/UI Integration](#6-shadcnui-integration)
+7. [Routing Layer](#7-routing-layer)
+8. [Multitenant Flow Example](#8-multitenant-flow-example)
+9. [Benefits and Justification](#9-benefits-and-justification)
+10. [Final Recommendations](#10-final-recommendations)
 
 ---
 
@@ -109,7 +111,7 @@ Because in a SaaS, the **"Business"** (who can enter, what permissions the tenan
 
 ## 3. Project Structure
 
-### 2.1 Directory Tree
+### 3.1 Directory Tree
 
 ```plain
 src/
@@ -117,6 +119,8 @@ src/
 │   ├── constants/                 # Global configurations
 │   │   ├── routes.config.ts       # App route definitions
 │   │   └── api-endpoints.ts       # API endpoints
+│   ├── lib/                       # Shared utilities (Shadcn cn(), helpers)
+│   │   └── utils.ts
 │   ├── types/                     # Data contracts
 │   │   ├── models/                # Domain entities
 │   │   │   └── door.model.ts
@@ -157,12 +161,13 @@ src/
 │
 ├── presentation/                  # User interface layer
 │   ├── components/                # Reusable components
-│   │   ├── shared/                # Atomic UI
-│   │   │   ├── button.component.tsx
-│   │   │   └── input.component.tsx
-│   │   └── feedback/               # Loading and error states
-│   │       ├── skeleton.component.tsx
-│   │       └── error-boundary.component.tsx
+│   │   ├── ui/                    # Shadcn components (Button, Input, Dialog...)
+│   │   │   ├── button.tsx
+│   │   │   ├── dialog.tsx
+│   │   │   └── input.tsx
+│   │   └── shared/                # Custom components built on top of Shadcn
+│   │       ├── button.component.tsx
+│   │       └── input.component.tsx
 │   ├── layouts/                   # Page structures
 │   │   ├── dashboard-layout.tsx
 │   │   └── auth-layout.tsx
@@ -187,21 +192,21 @@ src/
 └── main.tsx                       # Entry point
 ```
 
-### 2.2 Layer Responsibilities
+### 3.2 Layer Responsibilities
 
-| Layer            | Responsibility           | What it Contains                 | What it Does NOT Contain         |
-| ---------------- | ------------------------ | -------------------------------- | -------------------------------- |
-| `core`           | Pure definitions         | Types, constants, configurations | HTTP calls, React state          |
-| `infrastructure` | External data access     | Axios, services, adapters        | JSX, hooks, business logic       |
-| `application`    | Business rules and state | Use cases, domain hooks, context | Visual components, CSS           |
-| `presentation`   | User interface           | Components, pages, layouts       | Business logic, direct API calls |
-| `routing`        | Navigation               | Route definitions, guards        | Heavy business logic             |
+| Layer            | Responsibility           | What it Contains                          | What it Does NOT Contain         |
+| ---------------- | ------------------------ | ----------------------------------------- | -------------------------------- |
+| `core`           | Pure definitions         | Types, constants, utilities, `cn()` utils | HTTP calls, React state          |
+| `infrastructure` | External data access     | Axios, services, adapters                 | JSX, hooks, business logic       |
+| `application`    | Business rules and state | Use cases, domain hooks, context          | Visual components, CSS           |
+| `presentation`   | User interface           | Components, pages, layouts, Shadcn `ui/`  | Business logic, direct API calls |
+| `routing`        | Navigation               | Route definitions, guards                 | Heavy business logic             |
 
 ---
 
 ## 4. Data Flow Pattern
 
-### 3.1 Unidirectional Data Flow
+### 4.1 Unidirectional Data Flow
 
 ```plain
 User Action
@@ -227,7 +232,7 @@ User Action
 └─────────────┘
 ```
 
-### 3.2 Flow Breakdown
+### 4.2 Flow Breakdown
 
 1. **Presentation Layer** (`presentation/pages`): User clicks "Open Door".
 2. **Application Layer** (`application/features`): Page calls `useOpenDoor().mutateAsync(id)`.
@@ -238,7 +243,7 @@ User Action
 
 ## 5. Path Aliases Configuration
 
-### 4.1 TypeScript Configuration (`tsconfig.json`)
+### 5.1 TypeScript Configuration (`tsconfig.app.json`)
 
 ```json
 {
@@ -246,22 +251,33 @@ User Action
     "baseUrl": ".",
     "paths": {
       "@core/*": ["./src/core/*"],
+      "@core": ["./src/core"],
       "@infra/*": ["./src/infrastructure/*"],
+      "@infra": ["./src/infrastructure"],
       "@app/*": ["./src/application/*"],
+      "@app": ["./src/application"],
       "@ui/*": ["./src/presentation/*"],
-      "@routing/*": ["./src/routing/*"]
+      "@ui": ["./src/presentation"],
+      "@routing/*": ["./src/routing/*"],
+      "@routing": ["./src/routing"],
+      "@/components/*": ["./src/presentation/components/*"],
+      "@/components": ["./src/presentation/components"],
+      "@/ui/*": ["./src/presentation/components/ui/*"],
+      "@/ui": ["./src/presentation/components/ui"]
     }
   }
 }
 ```
 
-### 4.2 Vite Configuration (`vite.config.ts`)
+### 5.2 Vite Configuration (`vite.config.ts`)
 
 ```typescript
 import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
 import path from "path";
 
 export default defineConfig({
+  plugins: [react()],
   resolve: {
     alias: {
       "@core": path.resolve(__dirname, "./src/core"),
@@ -269,16 +285,21 @@ export default defineConfig({
       "@app": path.resolve(__dirname, "./src/application"),
       "@ui": path.resolve(__dirname, "./src/presentation"),
       "@routing": path.resolve(__dirname, "./src/routing"),
+      "@/components": path.resolve(__dirname, "./src/presentation/components"),
+      "@/ui": path.resolve(__dirname, "./src/presentation/components/ui"),
     },
   },
 });
 ```
 
-### 4.3 Import Examples
+### 5.3 Import Examples
 
 ```typescript
 // Domain types
 import { Door } from "@core/types";
+
+// Core utilities (Shadcn cn())
+import { cn } from "@core/lib/utils";
 
 // Domain hook
 import { useDoors } from "@app/features/access-control";
@@ -286,19 +307,293 @@ import { useDoors } from "@app/features/access-control";
 // Infrastructure service
 import { doorService } from "@infra/services/door.service";
 
-// Presentation component
+// Shadcn UI component
+import { Button } from "@/ui/button";
+
+// Custom component built on Shadcn
 import { Button } from "@ui/components/shared";
 ```
 
 ---
 
-## 6. Multitenant Flow Example
+## 6. Shadcn/UI Integration
 
-### 5.1 The Problem
+### 6.1 What is Shadcn/UI?
+
+Shadcn/UI is **not** an external library you install as a dependency. It is **copy-paste source code** that lives directly in your project. This is a deliberate design choice — you own the code, you can modify it, and you can swap it out without touching your business logic.
+
+### 6.2 Where Does Each Part Go?
+
+#### Shadcn Components (`components/ui`)
+
+**Location:** `src/presentation/components/ui/`
+
+**Reason:** These are atomic, visual building blocks (Button, Input, Dialog). They are purely presentational and contain no business logic. They are the base of your design system.
+
+```
+src/presentation/components/ui/
+├── button.tsx
+├── dialog.tsx
+├── input.tsx
+└── ...
+```
+
+#### Shadcn Utilities (`lib/utils.ts`)
+
+**Location:** `src/core/lib/utils.ts`
+
+**Reason:** The `cn()` function (clsx + tailwind-merge) is a utility used by every Shadcn component. Placing it in **Core** means any layer can use it without violating dependency rules.
+
+```
+src/core/lib/utils.ts   ← cn() function here
+```
+
+### 6.3 Components.json Configuration
+
+When you run `npx shadcn@latest init`, configure it to match your Clean Architecture paths:
+
+```json
+{
+  "$schema": "https://ui.shadcn.com/schema.json",
+  "style": "default",
+  "tailwind": {
+    "config": "tailwind.config.js",
+    "css": "src/index.css",
+    "baseColor": "slate",
+    "cssVariables": true
+  },
+  "aliases": {
+    "components": "@/components",
+    "ui": "@/ui",
+    "utils": "@/core/lib/utils"
+  }
+}
+```
+
+This produces:
+
+| Alias             | Resolves To                      |
+| ----------------- | -------------------------------- |
+| `@/ui`            | `src/presentation/components/ui` |
+| `@/components`    | `src/presentation/components`    |
+| `@/components/ui` | `src/presentation/components/ui` |
+| `@core/lib/utils` | `src/core/lib/utils`             |
+
+### 6.4 Why This Placement Matters
+
+#### Independence of UI
+
+If you decide to replace Shadcn with another component library (e.g., MUI, Radix primitives), you simply delete `presentation/components/ui`. Your business logic in `application` and your services in `infrastructure` are completely unaware of the change.
+
+```
+✅ Delete src/presentation/components/ui
+✅ Install new library
+✅ Update src/presentation/components/shared/* (your wrappers)
+✅ Business logic unchanged
+```
+
+#### Clean Imports
+
+In your pages or modules, imports are semantically correct:
+
+```typescript
+// Semantically correct: importing from the Presentation layer
+import { Button } from "@/ui/button";
+import { DataCard } from "@ui/components/shared/data-card";
+```
+
+#### Pro Tip: Keep Business Logic Out of Shadcn Components
+
+Shadcn components should remain **purely presentational**. If a `Select` component needs to load a list of Tenants:
+
+```
+❌ BAD:  Fetch inside the Shadcn component
+        src/presentation/components/ui/tenant-select.tsx
+        └── useQuery(GET_TENANTS)  ❌ Couples UI to API
+
+✅ GOOD: Pass data via props from your module/page
+        src/presentation/modules/tenant-form/tenant-form.page.tsx
+        └── const { data } = useTenants()
+        └── <TenantSelect options={data} />
+```
+
+---
+
+## 7. Routing Layer
+
+### 7.1 Overview
+
+For a **Multitenant Access Control** system, `react-router-dom` is the engine that connects URLs to your **Application and Presentation layers**. Following Clean Architecture, the router is not a giant file at the root — it is a dedicated layer that orchestrates security (Guards) and module loading.
+
+**Location:** `src/routing/`
+
+**Key files:**
+
+- `app-routes.tsx` — Route object definitions (configuration)
+- `app-router.tsx` — Component that renders the `RouterProvider`
+- `guards/` — Protection logic (Auth, Tenant, RBAC)
+
+### 7.2 Directory Structure
+
+```
+src/routing/
+├── app-routes.tsx        # createBrowserRouter with route tree
+├── guards/
+│   ├── auth-guard.tsx    # Validates authentication state
+│   └── tenant-guard.tsx # Validates tenant/subdomain
+└── components/
+    └── full-screen-loader.tsx  # Loading state for guards
+```
+
+### 7.3 Professional Implementation (Data Router)
+
+The current best practice is using `createBrowserRouter`. It supports **Loaders** for data prefetching before components render, and enables **Code Splitting** via React `lazy()`.
+
+```typescript
+// src/routing/app-routes.tsx
+import { createBrowserRouter, Navigate } from "react-router-dom";
+import { lazy } from "react";
+import { AuthGuard } from "./guards/auth-guard";
+import { TenantGuard } from "./guards/tenant-guard";
+import { DashboardLayout } from "@ui/layouts/dashboard-layout";
+import { FullScreenLoader } from "./components/full-screen-loader";
+
+// Code splitting — pages load only when navigated to
+const LoginPage = lazy(() => import("@ui/pages/auth/login-page"));
+const DoorsPage = lazy(() => import("@ui/pages/access/doors-page"));
+const LogsPage = lazy(() => import("@ui/pages/access/logs-page"));
+const NotFoundPage = lazy(() => import("@ui/pages/not-found-page"));
+
+export const router = createBrowserRouter([
+  {
+    // Tenant Guard: Validates subdomain before any auth logic runs
+    element: <TenantGuard />,
+    children: [
+      { path: "/login", element: <LoginPage /> },
+      {
+        // Auth Guard: Validates user is authenticated
+        element: <AuthGuard />,
+        children: [
+          {
+            element: <DashboardLayout />,
+            children: [
+              { path: "/", element: <Navigate to="/doors" replace /> },
+              { path: "/doors", element: <DoorsPage /> },
+              { path: "/logs", element: <LogsPage /> },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  { path: "*", element: <NotFoundPage /> },
+]);
+```
+
+### 7.4 Guard Implementation
+
+Guards are the security layer between routing and rendering. The **TenantGuard must run first** to ensure the tenant exists before any door or user logic executes.
+
+```typescript
+// src/routing/guards/tenant-guard.tsx
+import { Outlet, Navigate } from "react-router-dom";
+import { useTenant } from "@app/tenant";
+import { FullScreenLoader } from "../components/full-screen-loader";
+
+export const TenantGuard = () => {
+  const { isTenantValid, isLoading } = useTenant();
+
+  if (isLoading) return <FullScreenLoader />;
+
+  if (!isTenantValid) {
+    return <Navigate to="/invalid-tenant" replace />;
+  }
+
+  return <Outlet />;
+};
+```
+
+```typescript
+// src/routing/guards/auth-guard.tsx
+import { Outlet, Navigate, useLocation } from "react-router-dom";
+import { useAuth } from "@app/auth/use-auth";
+import { FullScreenLoader } from "../components/full-screen-loader";
+
+export const AuthGuard = () => {
+  const { isAuthenticated, isLoading } = useAuth();
+  const location = useLocation();
+
+  if (isLoading) return <FullScreenLoader />;
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  return <Outlet />;
+};
+```
+
+### 7.5 Integration in App.tsx
+
+The global entry point wraps the router with the necessary providers. Route definitions stay in the Routing layer.
+
+```tsx
+// src/App.tsx
+import { RouterProvider } from "react-router-dom";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { router } from "@routing/app-routes";
+import { queryClient } from "@core/config/query-client";
+import { TenantProvider } from "@app/tenant/tenant.provider";
+import { AuthProvider } from "@app/auth/auth.provider";
+
+export function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <TenantProvider>
+        <AuthProvider>
+          <RouterProvider router={router} />
+        </AuthProvider>
+      </TenantProvider>
+    </QueryClientProvider>
+  );
+}
+```
+
+### 7.6 Why This Is Scalable
+
+| Benefit                  | How It Works                                                                         |
+| ------------------------ | ------------------------------------------------------------------------------------ |
+| **Code Splitting**       | `lazy()` imports pages only when navigated to, reducing initial bundle size          |
+| **Breadcrumbs & Titles** | Centralized route objects make it easy to generate breadcrumbs from the current path |
+| **Isolation**            | `TenantGuard` ensures no door or user logic runs outside a valid tenant environment  |
+| **Nested Guards**        | Guards compose naturally: `TenantGuard` → `AuthGuard` → `DashboardLayout`            |
+
+### 7.7 Guard Execution Order
+
+```
+Request: https://acme.dashboard.com/doors
+
+1. TenantGuard checks subdomain (acme)
+       │
+       ▼
+2. AuthGuard checks authentication token
+       │
+       ▼
+3. DashboardLayout renders with sidebar/header
+       │
+       ▼
+4. DoorsPage renders (code-split, loaded on demand)
+```
+
+---
+
+## 8. Multitenant Flow Example
+
+### 8.1 The Problem
 
 In a multitenant application, every HTTP request must include the tenant identifier of the current user. This is solved through an **interceptor** that automatically injects the `X-Tenant-ID` header in all requests.
 
-### 5.2 Interceptor Implementation
+### 7.2 Interceptor Implementation
 
 ```typescript
 // infrastructure/api/axios-instance.ts
@@ -320,9 +615,9 @@ axiosInstance.interceptors.request.use((config) => {
 export default axiosInstance;
 ```
 
-### 5.3 Complete Request Flow
+### 7.3 Complete Request Flow
 
-```plain
+```
 1. User → Click on "Open Door"
                 │
                 ▼
@@ -343,35 +638,35 @@ export default axiosInstance;
 
 ---
 
-## 7. Benefits and Justification
+## 9. Benefits and Justification
 
-### 6.1 Error Isolation
+### 9.1 Error Isolation
 
 If the "Access Control" module fails, the "Billing" or "User Management" code keeps running because they are in totally independent `features` folders.
 
-```plain
+```
 ✅ features/access-control/error → Does not affect features/members
 ✅ features/members/error → Does not affect features/access-control
 ```
 
-### 6.2 Testing Ready
+### 9.2 Testing Ready
 
-```plain
+```
 ┌─────────────────────────────────────────────────────────┐
 │  UNIT TESTING                                            │
 │                                                          │
-│  application/features/access-control/use-doors.test.ts  │
+│  application/features/access-control/use-doors.test.ts   │
 │                                                          │
-│  mock: infra/services/door.service                      │
-│  test: Filtering logic, pagination, permissions          │
+│  mock: infra/services/door.service                       │
+│  test: Filtering logic, pagination, permissions           │
 │                                                          │
-│  ✅ No running backend required                           │
-│  ✅ No UI rendering required                              │
-│  ✅ Fast and deterministic tests                          │
+│  ✅ No running backend required                          │
+│  ✅ No UI rendering required                            │
+│  ✅ Fast and deterministic tests                       │
 └─────────────────────────────────────────────────────────┘
 ```
 
-### 6.3 Safe Refactoring
+### 9.3 Safe Refactoring
 
 If you decide to switch from **Axios** to **Fetch** or from **React Query** to **SWR**:
 
@@ -381,31 +676,37 @@ If you decide to switch from **Axios** to **Fetch** or from **React Query** to *
 | ----------------- | --------------------------------- | ------------------ |
 | Axios → Fetch     | `infra/api/*`, `infra/services/*` | `app/*`, `ui/*`    |
 | React Query → SWR | `app/features/*`                  | `infra/*`, `ui/*`  |
-| CSS → Tailwind    | `ui/components/*`                 | `app/*`, `infra/*` |
+| Shadcn → MUI      | `ui/components/*`                 | `app/*`, `infra/*` |
 
 ---
 
-## 8. Final Recommendations
+## 10. Final Recommendations
 
-### 7.1 When to Use Each Layer
+### 10.1 When to Use Each Layer
 
-| Situation                             | Correct Layer                     |
-| ------------------------------------- | --------------------------------- |
-| Define the shape of a domain object   | `core/types/models`               |
-| Store the token in localStorage       | `infrastructure/store`            |
-| Validate permissions before an action | `application/features/*`          |
-| Create a generic button component     | `presentation/components/shared`  |
-| Create a specific logs table          | `presentation/modules/logs-table` |
-| Define app routes                     | `routing/app-routes.tsx`          |
+| Situation                              | Correct Layer                         |
+| -------------------------------------- | ------------------------------------- |
+| Define the shape of a domain object    | `core/types/models`                   |
+| Store the token in localStorage        | `infrastructure/store`                |
+| Validate permissions before an action  | `application/features/*`              |
+| Create a generic button component      | `presentation/components/ui` (Shadcn) |
+| Build a button that uses Shadcn        | `presentation/components/shared`      |
+| Create a specific logs table           | `presentation/modules/logs-table`     |
+| Define app routes and router config    | `routing/app-routes.tsx`              |
+| Protect routes (Auth/Tenant checks)    | `routing/guards/*`                    |
+| Shadcn `cn()` utility                  | `core/lib/utils.ts`                   |
+| Create a full-screen loading component | `routing/components/*`                |
 
-### 7.2 Golden Rules
+### 10.2 Golden Rules
 
 1. **Never import from an outer layer**: If you are in `application`, do not directly import from `presentation`.
 2. **Hooks go in `application`**: Do not create hooks in `presentation/modules`. Hooks are business logic.
 3. **Components go in `presentation`**: If it has JSX, it lives in `presentation`.
 4. **Services go in `infrastructure`**: Communication with external APIs always in this layer.
+5. **Shadcn components go in `presentation/components/ui`**: They are pure UI primitives with no business logic.
+6. **Keep Shadcn components dumb**: Never add `useQuery` or business logic inside `presentation/components/ui`.
 
-### 7.3 Scalability
+### 10.3 Scalability
 
 This structure is robust enough for:
 
@@ -416,3 +717,5 @@ This structure is robust enough for:
 > **Note**: Numbers in folder names (`01-core`, `02-infrastructure`, etc.) are useful as a pedagogical tool to understand the hierarchy, but in a production repository it is recommended to omit them. Standard industry names and alphabetical order in the editor are sufficient to identify each layer.
 
 ---
+
+_Document generated for react-clean-architecture — Clean Architecture adapted to React_

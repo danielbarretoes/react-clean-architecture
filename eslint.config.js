@@ -30,7 +30,9 @@ export default tseslint.config(
       // ============================================================
       // CLEAN ARCHITECTURE LAYER BOUNDARY RULES
       // Dependencies must always point inward
-      // (Core -> Infrastructure -> Application -> Presentation)
+      // (Core -> Infrastructure -> Application -> Presentation -> Routing)
+      // Routing is outermost: it orchestrates everything, so it may
+      // import from all inner layers (presentation pages, app hooks).
       // ============================================================
 
       "import/no-restricted-paths": [
@@ -46,7 +48,7 @@ export default tseslint.config(
                 "./src/routing",
               ],
               message:
-                "[Clean Architecture] Core layer must be independent. Do not import from other layers.",
+                "[Clean Architecture] Core must be independent. Do not import from other layers.",
             },
             {
               target: "./src/infrastructure",
@@ -56,19 +58,13 @@ export default tseslint.config(
                 "./src/routing",
               ],
               message:
-                "[Clean Architecture] Infrastructure should only implement interfaces, not depend on app logic or UI.",
+                "[Clean Architecture] Infrastructure must not depend on application or UI.",
             },
             {
               target: "./src/application",
               from: ["./src/presentation"],
               message:
-                "[Clean Architecture] Application logic (hooks/services) must not depend on UI components.",
-            },
-            {
-              target: "./src/routing",
-              from: ["./src/presentation", "./src/infrastructure"],
-              message:
-                "[Clean Architecture] Routing layer should only depend on Core types and Application hooks.",
+                "[Clean Architecture] Application logic must not depend on UI components.",
             },
           ],
         },
@@ -76,13 +72,16 @@ export default tseslint.config(
 
       // ============================================================
       // PATH ALIASES ENFORCEMENT
-      // Block deep relative imports to enforce path aliases
+      // Block deep relative imports (../../, ../../../) to force
+      // path aliases. Sibling relative imports (../) are allowed
+      // for local colocation (e.g., routing/guards importing
+      // routing/components).
       // ============================================================
 
       "no-restricted-imports": [
         "error",
         {
-          patterns: ["../../*", "../*/*"],
+          patterns: ["../../*"],
         },
       ],
 
